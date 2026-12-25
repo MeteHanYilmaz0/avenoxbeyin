@@ -414,6 +414,26 @@ class JevStatsTest(unittest.TestCase):
         self.assertAlmostEqual(priced['usd'], 3500 * 2.0 / 1e6 + 300 * 10.0 / 1e6)
 
 
+class DailyChartWidthTest(unittest.TestCase):
+    """Ambar silinen transkriptleri de tuttuğu için "Tümü" görünümü yılları kapsayabilir."""
+
+    @unittest.skipUnless(shutil.which('node'), 'node yok')
+    def test_every_day_stays_inside_the_chart(self):
+        source = (PACK / 'static' / 'panel.js').read_text(encoding='utf-8')
+        helper = re.search(r'  function sutunOlcu\(.*?\n  }\n', source, re.S)
+        self.assertIsNotNone(helper, 'sutunOlcu bulunamadı')
+        script = helper[0] + 'console.log(JSON.stringify([1, 30, 90, 122, 200, 365, 1500].map((n) => [n, sutunOlcu(850, n)])));'
+        result = subprocess.run(['node', '-e', script], capture_output=True, text=True, encoding='utf-8',
+                                env=inherited_env(), timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for count, size in json.loads(result.stdout):
+            self.assertGreater(size['bw'], 0, count)
+            self.assertLessEqual(size['adim'] * count, 850 + 1e-6, count)
+            self.assertLess(size['bw'], size['adim'], count)
+            if count <= 90:  # kısa dönemlerin görünümü değişmez
+                self.assertAlmostEqual(size['bw'], 850 / count - 3)
+
+
 class PanelServerAndCliTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='kullanim-paneli-srv-')
