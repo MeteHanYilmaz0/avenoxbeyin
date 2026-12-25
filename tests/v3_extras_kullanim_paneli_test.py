@@ -89,6 +89,17 @@ class PackageContractTest(unittest.TestCase):
             self.assertIsNone(re.search(r'<script(?![^>]*\bsrc=)', html_doc, re.I))
 
 
+class TokenFormatTest(unittest.TestCase):
+    def test_small_counts_are_not_rounded_to_zero(self):
+        self.assertEqual([usage._fmt(n) for n in (0, 120, 499.6, 999)], ['0', '120', '500', '999'])
+
+    def test_rounding_moves_to_the_next_unit(self):
+        self.assertEqual([usage._fmt(n) for n in (999.6, 999_400, 999_700)], ['1 K', '999 K', '1.0 M'])
+
+    def test_larger_counts_keep_their_form(self):
+        self.assertEqual([usage._fmt(n) for n in (1500, 45_300, 2_340_000)], ['2 K', '45 K', '2.3 M'])
+
+
 class UsagePrivacyAndMetricsTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='kullanim-paneli-usage-')

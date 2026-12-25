@@ -658,7 +658,9 @@ def session_detail(state, session):
 
 
 def _fmt(n):
-    return f'{n / 1e6:.1f} M' if n >= 1e6 else f'{n / 1e3:.0f} K'
+    if n >= 999_500:  # 999,7 bin '1000 K' değil '1.0 M'
+        return f'{n / 1e6:.1f} M'
+    return f'{n / 1e3:.0f} K' if n >= 999.5 else f'{n:.0f}'
 
 
 def _tips(data):
