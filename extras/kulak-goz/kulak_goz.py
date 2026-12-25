@@ -1528,6 +1528,14 @@ def komut_sor(args):
 
 # ---------------------------------------------------------------- kare
 
+def kare_adi(t):
+    """5 -> 'kare-00m05.0s.png'. Onda bire sığmayan an yüzde ya da binde birle yazılır: komşu iki kare
+    (25 fps'te 0,04 sn) aynı ada düşüp birbirini ezmesin, 59,97 de '00m60.0s' olmasın."""
+    dakika, ms = divmod(round(t * 1000), 60_000)
+    basamak = 1 if ms % 100 == 0 else 2 if ms % 10 == 0 else 3
+    return f"kare-{dakika:02d}m{ms / 1000:0{basamak + 3}.{basamak}f}s.png"
+
+
 def kare_cikar(video, anlar, hedef, cevre=0.0):
     ffmpeg, _ = ffmpeg_gerekli()
     video = Path(video).expanduser().resolve()
@@ -1542,8 +1550,7 @@ def kare_cikar(video, anlar, hedef, cevre=0.0):
     for an in anlar:
         for t in ([an - cevre, an, an + cevre] if cevre else [an]):
             t = min(max(0.0, t), max(0.0, bilgi["sure"] - 0.05))
-            dakika, sn = divmod(t, 60)
-            yol = hedef / f"kare-{int(dakika):02d}m{sn:04.1f}s.png"
+            yol = hedef / kare_adi(t)
             kod, cikti = calistir([ffmpeg, "-v", "error", "-y", "-ss", f"{t:.3f}",
                                    *kaynak_girdisi(video, bilgi.get("bicim")), "-frames:v", "1", str(yol)],
                                   zaman_asimi=120)

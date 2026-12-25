@@ -207,6 +207,34 @@ class PlanAndPromptTest(unittest.TestCase):
                 kg.istek_govdesi(empty)
 
 
+class FrameNameTest(unittest.TestCase):
+    """ffmpeg istemez: yalnız her anın kendi dosyasına yazıldığını denetler."""
+
+    def frames(self, moments, around=0.0):
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / "v.mp4"; video.write_bytes(b"x")
+
+            def fake(command, **_):
+                Path(command[-1]).write_text(command[command.index("-ss") + 1], encoding="utf-8")
+                return 0, ""
+            with patch.object(kg, "ffmpeg_gerekli", return_value=("ffmpeg", "ffprobe")), \
+                    patch.object(kg, "kaynak_bilgisi", return_value={"sure": 600.0, "video": True, "bicim": "mov"}), \
+                    patch.object(kg, "calistir", side_effect=fake):
+                found = kg.kare_cikar(video, moments, Path(tmp) / "kareler", around)
+            return [(Path(f["dosya"]).name, Path(f["dosya"]).read_text(encoding="utf-8")) for f in found]
+
+    def test_neighbouring_frames_do_not_overwrite_each_other(self):
+        self.assertEqual(self.frames([2.0], 0.04), [("kare-00m01.96s.png", "1.960"), ("kare-00m02.0s.png", "2.000"),
+                                                    ("kare-00m02.04s.png", "2.040")])
+        self.assertEqual([content for _, content in self.frames([192.121, 192.124])], ["192.121", "192.124"])
+
+    def test_seconds_never_reach_sixty_in_the_name(self):
+        self.assertEqual([name for name, _ in self.frames([59.97, 59.9999])], ["kare-00m59.97s.png", "kare-01m00.0s.png"])
+
+    def test_whole_and_tenth_seconds_keep_their_names(self):
+        self.assertEqual([name for name, _ in self.frames([5.0, 72.5])], ["kare-00m05.0s.png", "kare-01m12.5s.png"])
+
+
 class StreamAndFindingsTest(unittest.TestCase):
     def test_stream_parse_and_violation_check(self):
         with tempfile.TemporaryDirectory() as tmp:
