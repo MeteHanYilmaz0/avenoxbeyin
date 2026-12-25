@@ -539,6 +539,18 @@ class ApiPathTest(Base):
             self.assertIn('name="image[]"; filename="ref.png"', post["body"])
             self.assertIn("gpt-image-2.6-flare", post["body"])
 
+    def test_reference_type_comes_from_its_content_not_from_its_name(self):
+        webp = b"RIFF" + (32).to_bytes(4, "little") + b"WEBPVP8 " + bytes(24)
+        # Python 3.11 ve 3.12 .webp uzantısını tanımaz; uzantısız dosyayı hiçbir sürüm tanımaz.
+        cases = [("ref.webp", webp, "image/webp"), ("uzantisiz", png_bytes(32, 32), "image/png"),
+                 ("yanlis.png", jpeg_header(1280, 720, padding=10), "image/jpeg")]
+        for name, data, kind in cases:
+            path = self.tmp / name; path.write_bytes(data)
+            self.assertEqual(uret.ref_sorunu(str(path)), "", name)
+            with mock.patch("mimetypes.guess_type", return_value=(None, None)):
+                body, _ = uret.multipart([], [("image[]", str(path))])
+            self.assertIn(f'filename="{name}"\r\nContent-Type: {kind}\r\n'.encode(), body)
+
     def test_invalid_key_stops_the_batch_and_is_never_echoed(self):
         masked = "Incorrect API key provided: s" + "k-proj-abc1234567890xyz. You can find your key..."
         with FakeApi() as api:

@@ -47,7 +47,6 @@ import html
 import http.client
 import json
 import math
-import mimetypes
 import os
 from pathlib import Path
 import platform
@@ -373,6 +372,15 @@ def read_text(path):
         die(f'okunamadı: {path} ({type(exc).__name__})')
 
 
+def gorsel_turu(head):
+    """İlk baytlardan MIME türü; PNG, JPEG ya da WebP değilse ''. Uzantıya bakılmaz."""
+    if head[:8] == PNG_IMZA:
+        return 'image/png'
+    if head[:2] == b'\xff\xd8':
+        return 'image/jpeg'
+    return 'image/webp' if head[:4] == b'RIFF' and head[8:12] == b'WEBP' else ''
+
+
 def ref_sorunu(path):
     """Referans PNG, JPEG ya da WebP görseli değilse ya da çok büyükse Türkçe neden, yoksa ''.
     Yalnız baştaki birkaç bayt okunur: görsel olmayan bir dosya yüklemeye girmeden durur."""
@@ -389,9 +397,7 @@ def ref_sorunu(path):
             os.close(fd)
     except OSError as exc:
         return f'okunamadı ({type(exc).__name__})'
-    if head[:8] == PNG_IMZA or head[:2] == b'\xff\xd8' or (head[:4] == b'RIFF' and head[8:12] == b'WEBP'):
-        return ''
-    return 'PNG, JPEG ya da WebP görseli değil'
+    return '' if gorsel_turu(head) else 'PNG, JPEG ya da WebP görseli değil'
 
 
 def check_size(size):
@@ -830,11 +836,13 @@ def multipart(fields, files):
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
                      + str(value).encode('utf-8') + b'\r\n')
     for name, path in files:
-        kind = mimetypes.guess_type(path)[0] or 'application/octet-stream'
+        data = Path(path).read_bytes()
+        # Uzantıdan bulunmaz: Python 3.11 ve 3.12 .webp'i tanımaz, uzantısız dosyayı hiçbir sürüm tanımaz.
+        kind = gorsel_turu(data[:16]) or 'application/octet-stream'
         filename = Path(path).name.replace('"', '_')
         head = (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
                 f'Content-Type: {kind}\r\n\r\n')
-        parts.append(head.encode('utf-8') + Path(path).read_bytes() + b'\r\n')
+        parts.append(head.encode('utf-8') + data + b'\r\n')
     parts.append(f'--{boundary}--\r\n'.encode())
     return b''.join(parts), f'multipart/form-data; boundary={boundary}'
 
