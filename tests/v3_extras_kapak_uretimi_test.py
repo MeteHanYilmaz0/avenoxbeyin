@@ -450,6 +450,27 @@ class JobsTest(Base):
                 uret.build_jobs(self.args(**kw), "api")
             self.assertIn(message, err.getvalue())
 
+    def test_size_with_a_zero_side_is_refused_and_an_upper_case_x_is_normalized(self):
+        temel, acilar = write_example(self.tmp)
+        for size in ("1024x0", "0x1024", "0x0", "-1024x-1024"):
+            err = io.StringIO()
+            with self.subTest(size), redirect_stderr(err), self.assertRaises(SystemExit):
+                uret.build_jobs(self.args(temel=temel, acilar=acilar, boyut=size), "api")
+            self.assertIn("geçersiz boyut", err.getvalue())
+        jobs = uret.build_jobs(self.args(temel=temel, acilar=acilar, boyut="2048X1152"), "api")
+        self.assertEqual({j["size"] for j in jobs}, {"2048x1152"})
+        self.assertEqual({j["size"] for j in uret.build_jobs(self.args(temel=temel, acilar=acilar, boyut="AUTO"), "api")},
+                         {"auto"})
+
+    def test_audit_reads_a_manifest_written_with_an_upper_case_x(self):
+        folder = self.tmp / "set"; folder.mkdir()
+        (folder / "a.png").write_bytes(png_bytes(64, 36))
+        (folder / "manifest.json").write_text(json.dumps({"isler": [
+            {"id": "a", "durum": "tamam", "istenen_boyut": "64X36"}]}), encoding="utf-8")
+        code, out, err = run_main(["denetle", str(folder), "--json"])
+        self.assertEqual(code, 0, out + err)
+        self.assertFalse([f for f in json.loads(out)["bulgular"] if "istenen" in f["mesaj"]], out)
+
     def test_image_headers(self):
         rgb = self.tmp / "a.png"; rgb.write_bytes(png_bytes(40, 20))
         rgba = self.tmp / "b.png"; rgba.write_bytes(png_bytes(40, 20, alpha=True))

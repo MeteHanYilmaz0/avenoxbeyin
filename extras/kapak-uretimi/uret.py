@@ -395,14 +395,16 @@ def ref_sorunu(path):
 
 
 def check_size(size):
-    if size == 'auto':
-        return
+    """Boyutun tek yazımı ('2048X1152' -> '2048x1152'): API'ye, manifest'e ve denetime aynı metin gider."""
+    if size.lower() == 'auto':
+        return 'auto'
     try:
         w, h = (int(x) for x in size.lower().split('x'))
     except ValueError:
         die(f'boyut GENİŞLİKxYÜKSEKLİK ya da auto olmalı: {size}')
-    if w % 16 or h % 16 or max(w, h) > 3840 or max(w, h) / min(w, h) > 3 or not 655_360 <= w * h <= 8_294_400:
+    if min(w, h) <= 0 or w % 16 or h % 16 or max(w, h) > 3840 or max(w, h) / min(w, h) > 3 or not 655_360 <= w * h <= 8_294_400:
         die(f'geçersiz boyut {size}: kenarlar 16 katı, en uzun 3840, oran en çok 3:1, 655.360-8.294.400 piksel')
+    return f'{w}x{h}'
 
 
 def api_model_adi(name):
@@ -522,7 +524,7 @@ def build_jobs(args, yol):
             problem = ref_sorunu(ref)  # referans olduğu gibi yüklenir: görsel olmayan dosya gitmesin
             if problem:
                 die(f'{safe}: referans kullanılamaz: {ref} ({problem})')
-        check_size(job['size'])
+        job['size'] = check_size(job['size'])
     return jobs
 
 
@@ -1887,6 +1889,7 @@ def cmd_denetle(args):
         rows.append({'id': rid, 'dosya': path.name, **info})
         size = f"{info['genislik']}x{info['yukseklik']}"
         wanted = manifest.get(rid, {}).get('istenen_boyut')
+        wanted = wanted.lower() if isinstance(wanted, str) else wanted  # eski manifest '2048X1152' taşıyabilir
         if args.oran:
             target = oran_coz(args.oran)
         elif wanted == 'auto':
