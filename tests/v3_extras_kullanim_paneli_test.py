@@ -8,7 +8,7 @@ import importlib.util
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import sqlite3
@@ -262,6 +262,43 @@ class UsagePrivacyAndMetricsTest(unittest.TestCase):
         usage.ingest(self.state, projects_dir=self.projects)
         after = usage.summary(self.state, days=30, projects_dir=self.projects, now=self.now)
         self.assertEqual(after['toplam']['toplam'], t['toplam'])
+
+
+class ProjectNameTest(unittest.TestCase):
+    """Claude Code klasör adında harf ve rakam dışındaki her karakteri '-' yapar; hesap adının sonundaki de öyle."""
+
+    def name(self, home, folder):
+        with mock.patch.object(usage.Path, 'home', return_value=PureWindowsPath(home)):
+            return usage._project_name(Path(folder))
+
+    def test_account_name_ending_with_a_symbol_is_stripped_whole(self):
+        self.assertEqual(self.name('C:\\Users\\ornek_', 'C--Users-ornek--Desktop-proje'), 'Desktop-proje')
+        self.assertEqual(self.name('C:\\Users\\ornek_', 'C--Users-ornek-'), 'ev klasörü (~)')
+
+    def test_ordinary_account_and_folder_outside_home_are_unchanged(self):
+        self.assertEqual(self.name('C:\\Users\\ornek', 'C--Users-ornek-Desktop-proje'), 'Desktop-proje')
+        self.assertEqual(self.name('C:\\Users\\ornek', 'C--Users-ornek'), 'ev klasörü (~)')
+        self.assertEqual(self.name('C:\\Users\\ornek_', 'C--Windows-System32'), 'C--Windows-System32')
+
+    def test_stored_names_follow_without_reading_the_transcript_again(self):
+        with tempfile.TemporaryDirectory(prefix='kullanim-paneli-ad-') as tmp:
+            state, projects = Path(tmp) / 'state', Path(tmp) / 'projects'
+            folder = projects / 'C--Users-ornek--Desktop-proje'
+            row = {'type': 'assistant', 'timestamp': '2026-11-30T10:00:10Z', 'requestId': 'r',
+                   'message': {'id': 'm', 'model': 'claude-sonnet-4-5', 'usage': {'input_tokens': 5, 'output_tokens': 1}}}
+            _write_jsonl(folder / 'oturum.jsonl', [row])
+            _write_jsonl(folder / 'oturum' / 'subagents' / 'agent-a1.jsonl', [dict(row, requestId='r2')])
+            with mock.patch.object(usage, '_project_name', return_value='-Desktop-proje'):  # eski sürümün yazdığı ad
+                usage.ingest(state, projects_dir=projects)
+            # Biten oturumların dosyası istemci tarafından silinmiş olabilir; adı yine düzelmeli.
+            (folder / 'oturum.jsonl').unlink()
+            with mock.patch.object(usage.Path, 'home', return_value=PureWindowsPath('C:\\Users\\ornek_')):
+                result = usage.ingest(state, projects_dir=projects)
+            self.assertEqual(result['guncellenen'], 0)
+            self.assertEqual(usage.summary(state, days=0, projects_dir=projects)['projeler'], ['Desktop-proje'])
+            with contextlib.closing(sqlite3.connect(usage.db_path(state))) as con:
+                for table in ('files', 'requests', 'sessions', 'startup'):
+                    self.assertEqual(con.execute(f'SELECT DISTINCT project FROM {table}').fetchall(), [('Desktop-proje',)], table)
 
 
 class UsageCliTest(unittest.TestCase):

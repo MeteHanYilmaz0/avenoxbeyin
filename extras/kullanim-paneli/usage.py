@@ -145,12 +145,14 @@ def _project_name(folder):
     name = folder.name
     home_str = str(Path.home())
     posix_home = '-' + home_str.strip('/').replace('/', '-')
-    sanitized_home = re.sub(r'[^A-Za-z0-9]', '-', home_str).strip('-')
-    for prefix in (posix_home + '-', sanitized_home + '-'):
+    # Sondaki '-' de adın parçasıdır: `C:\Users\ad_` klasörü `C--Users-ad-` diye yazılır.
+    sanitized_home = re.sub(r'[^A-Za-z0-9]', '-', home_str)
+    homes = (posix_home, sanitized_home, sanitized_home.lstrip('-'))
+    if name in homes:
+        return 'ev klasörü (~)'
+    for prefix in (home + '-' for home in homes):
         if prefix != '-' and name.startswith(prefix):
             return name[len(prefix):] or folder.name
-    if name in (posix_home, sanitized_home):
-        return 'ev klasörü (~)'
     if name.startswith('Library-Application-Support-Claude'):
         return 'Claude Desktop scratch'
     if name.startswith(('-private-tmp-', '-tmp-', 'private-tmp-')):
@@ -417,6 +419,23 @@ def _discover(root):
             yield path, session, project, agent_id, agent_type
 
 
+def _refresh_project_names(con):
+    """Ad kuralı değişince ambardaki eski satırlar da yeni adı alır; yoksa aynı proje iki adla listelenir.
+    Ad yalnız kayıtlı yoldan çıkar: transkript silinmiş olabilir ve yeniden okunmaz."""
+    for row in con.execute('SELECT path, session, project, agent_id FROM files').fetchall():
+        path = Path(row['path'])
+        folder = path.parent if row['agent_id'] is None else path.parent.parent.parent
+        project = _str(_project_name(folder))
+        if project == row['project']:
+            continue
+        with con:
+            for table, key in (('requests', 'file'), ('hooks', 'file'), ('tools', 'file'), ('files', 'path')):
+                con.execute(f'UPDATE {table} SET project=? WHERE {key}=?', (project, row['path']))
+            if row['agent_id'] is None:
+                for table in ('sessions', 'startup'):
+                    con.execute(f'UPDATE {table} SET project=? WHERE session=?', (project, row['session']))
+
+
 def ingest(state, projects_dir=None):
     """Değişen transkriptleri ambara yazar. Silinmiş dosyaların satırları kalır."""
     if not _lock.acquire(blocking=False):
@@ -425,6 +444,7 @@ def ingest(state, projects_dir=None):
     con = None
     try:
         con = connect(state)
+        _refresh_project_names(con)
         started, changed, scanned, failed = time.time(), 0, 0, 0
         known = {r['path']: (r['mtime'], r['size']) for r in con.execute('SELECT path, mtime, size FROM files')}
         for path, session, project, agent_id, agent_type in _discover(root):
