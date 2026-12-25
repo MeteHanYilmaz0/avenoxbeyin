@@ -16,7 +16,10 @@ FEATURE_ORDER = ('context', 'review', 'answer', 'auto_context')
 DEFAULT_MODE = 'off'
 DEFAULT_PROVIDER = 'typesafe'
 DEFAULT_FEATURES = ('context', 'review', 'answer')
-SHADOW_ONLY_PROVIDERS = ('laya',)
+# Çekirdek (beyin_v3_jev_client) bu sağlayıcıların puanını yalnız kaydeder: kayıtlı `on`, `shadow` diye uygulanır.
+SHADOW_ONLY_PROVIDERS = ('laya', 'anthropic', 'openai-compatible')
+# Bu adlar 3.29.0'dan sonra geldi; kendi ayar bloğu yoksa seçilmiş sayılmaz ve danışman kapalı kalır.
+BLOCK_REQUIRED_PROVIDERS = ('google', 'openai', 'anthropic', 'openai-compatible')
 MAX_CONFIG_BYTES = 16000
 
 
@@ -86,7 +89,7 @@ def _read_status(state_path):
     provider = raw.get('provider')
     provider = provider if isinstance(provider, str) and provider.strip() else DEFAULT_PROVIDER
     mode = 'shadow' if provider in SHADOW_ONLY_PROVIDERS and saved_mode == 'on' else saved_mode
-    if disabled:
+    if disabled or (provider in BLOCK_REQUIRED_PROVIDERS and provider not in raw):
         mode = 'off'
     raw_features = raw.get('features') if 'features' in raw else list(DEFAULT_FEATURES)
     if not isinstance(raw_features, list):

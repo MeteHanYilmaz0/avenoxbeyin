@@ -357,6 +357,42 @@ class UsageCliTest(unittest.TestCase):
         self.assertEqual(list(self.cwd.iterdir()), [])
 
 
+class JevModeMatchesCoreTest(unittest.TestCase):
+    """Panel çekirdeği yüklemeden okur; gösterdiği kip yine çekirdeğin uyguladığı kip olmalı."""
+
+    def test_every_provider_shows_the_mode_the_core_applies(self):
+        script = (
+            "import json, sys\n"
+            "sys.path[:0] = [sys.argv[1], sys.argv[2]]\n"
+            "import beyin_v3_jev_client as core, jev\n"
+            "from pathlib import Path\n"
+            "state = Path(sys.argv[3])\n"
+            "blocks = {'laya': {'model': 'multilingual'},\n"
+            "          'openai-compatible': {'base_url': 'https://example.invalid/v1', 'model': 'org/model'}}\n"
+            "rows = []\n"
+            "for name, spec in sorted(core.PROVIDER_SPECS.items()):\n"
+            "    for block in (False, True):\n"
+            "        for mode in ('off', 'shadow', 'on'):\n"
+            "            config = {'mode': mode, 'provider': name}\n"
+            "            if block and (spec.default_model or name in blocks):\n"
+            "                config[name] = blocks.get(name) or {'model': spec.default_model}\n"
+            "            (state / 'jev.json').write_text(json.dumps(config), encoding='utf-8')\n"
+            "            shown = jev.status(state)\n"
+            "            applied = core.status(state)\n"
+            "            rows.append([name, block, mode, [shown['mod'], shown['otomatik_model_cagrisi']],\n"
+            "                         [applied['mode'], applied['automatic_model_calls']]])\n"
+            "print(json.dumps(rows))\n")
+        env = inherited_env()
+        env.pop('BEYIN_JEV_DISABLE', None)
+        with tempfile.TemporaryDirectory(prefix='kullanim-paneli-kip-') as tmp:
+            result = subprocess.run([sys.executable, '-B', '-c', script, str(ROOT / 'template/.claude/scripts'), str(PACK), tmp],
+                                    capture_output=True, text=True, encoding='utf-8', env=env, timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = json.loads(result.stdout)
+        self.assertIn('anthropic', {row[0] for row in rows})
+        self.assertEqual([row for row in rows if row[3] != row[4]], [])
+
+
 class JevStatsTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='kullanim-paneli-jev-')
