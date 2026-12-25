@@ -472,7 +472,8 @@ def build_jobs(args, yol):
             model = defaults['model']
             if yol == 'api' and row.get('model'):
                 model = api_model_adi(row['model'])
-            jobs.append({'id': str(row.get('id') or f'j{n:02d}'), 'prompt': common + prompt, 'refs': refs,
+            given = row.get('id')  # 0 geçerli bir addır; yalnız boş ya da eksik id satır numarasını alır
+            jobs.append({'id': f'j{n:02d}' if given in (None, '') else str(given), 'prompt': common + prompt, 'refs': refs,
                          'model': model, 'size': row.get('size') or defaults['size'],
                          'quality': row.get('quality') or defaults['quality'],
                          'istek_kaynagi': source, 'jsonl_klasoru': str(here)})

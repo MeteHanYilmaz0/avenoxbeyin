@@ -436,6 +436,12 @@ class JobsTest(Base):
         self.assertEqual(jobs[0]["refs"], [str((sub / "ref.png").resolve())])
         self.assertEqual((jobs[1]["id"], jobs[1]["model"], jobs[1]["size"]), ("j03", "m", "2048x1152"))
 
+    def test_numeric_zero_is_a_job_id(self):
+        jobs = self.tmp / "jobs.jsonl"
+        jobs.write_text('{"id": 0, "prompt": "a"}\n{"id": 1, "prompt": "b"}\n{"id": "", "prompt": "c"}\n'
+                        '{"id": null, "prompt": "d"}\n', encoding="utf-8")
+        self.assertEqual([j["id"] for j in uret.build_jobs(self.args(jobs=str(jobs)), "api")], ["0", "1", "j03", "j04"])
+
     def test_bad_definitions_fail_with_turkish_messages(self):
         temel, acilar = write_example(self.tmp)
         cases = [
